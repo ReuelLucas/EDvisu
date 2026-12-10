@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import ReactFlow, { Background, Controls, ReactFlowProvider, useReactFlow } from 'reactflow';
-import 'reactflow/dist/style.css';
-import { nodeTypes } from './LinkedListNode';
-import { ArrayCanvas, ArrayVariablesPanel } from './ArrayView';
+import { useEffect, useState } from 'react';
+import { ArrayVariablesPanel } from './ArrayView';
+import { ChallengeMode } from './ChallengeMode';
+import { SnapshotCanvas } from './SnapshotCanvas';
 import { CodePanel, LocalsStrip, MemoryPanel, StructPanel, VariablesPanel, captionStyle, titleStyle } from './Panels';
-import { snapshotToFlow } from './snapshotToFlow';
 import { GROUPS, STRUCTURES, getStructure } from './structures';
 import { useStepper } from './useStepper';
 
@@ -31,6 +29,27 @@ const ANIMATIONS = `
 @keyframes edv-fade { from { opacity: 1; } to { opacity: 0.55; } }
 .edv-born { animation: edv-pop 0.6s ease-out; }
 .edv-died { animation: edv-fade 0.6s ease-out forwards; }
+
+/* modo Desafio: pergunta + desenho à esquerda, código à direita */
+.edv-two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+
+/* celular / tablet estreito: uma coluna que rola a página, em vez da grade fixa de 2 colunas */
+@media (max-width: 900px) {
+  .edv-root { position: static !important; display: block !important; min-height: 100svh; padding: 10px !important; overflow-x: hidden; }
+  .edv-nav { flex-wrap: nowrap !important; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; -webkit-overflow-scrolling: touch; }
+  .edv-nav > *, .edv-nav button { flex: none; white-space: nowrap; }
+  .edv-root button:not(.react-flow__controls-button):not(.edv-line) { min-height: 40px; padding: 8px 12px !important; }
+  .edv-root input[type=number], .edv-root input[type=text] { font-size: 16px; min-height: 40px; box-sizing: border-box; }
+  .edv-two { grid-template-columns: minmax(0, 1fr); }
+  .edv-main { margin-bottom: 12px; }
+  .edv-canvas { flex: none !important; height: 52vh; min-height: 320px; }
+  .edv-scroll svg { min-width: 700px; }
+  .edv-scroll { justify-content: flex-start !important; align-items: flex-start !important; -webkit-overflow-scrolling: touch; }
+  .edv-stepper { flex-wrap: wrap; }
+  .edv-stepper input[type=range] { flex: 1 1 100% !important; order: 5; }
+  .edv-aside { overflow: visible !important; }
+  .edv-iniciar { margin-left: 0 !important; }
+}
 `;
 
 function Btn({ disabled, style, mono, ...props }) {
@@ -46,35 +65,6 @@ function Btn({ disabled, style, mono, ...props }) {
       }}
       {...props}
     />
-  );
-}
-
-// Desenha o snapshot atual. Precisa estar dentro de <ReactFlowProvider> para usar fitView.
-function Canvas({ snapshot }) {
-  const { nodes, edges } = useMemo(() => snapshotToFlow(snapshot), [snapshot]);
-  const { fitView } = useReactFlow();
-  const nodeCount = nodes.length;
-
-  // Reenquadra quando a quantidade de nós muda (inserção/remoção)
-  useEffect(() => {
-    const timer = setTimeout(() => fitView({ padding: 0.12, duration: 300, maxZoom: 1 }), 60);
-    return () => clearTimeout(timer);
-  }, [nodeCount, fitView]);
-
-  return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      fitView
-      fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
-      nodesDraggable={false}
-      nodesConnectable={false}
-      elementsSelectable={false}
-    >
-      <Background />
-      <Controls showInteractive={false} />
-    </ReactFlow>
   );
 }
 
@@ -115,7 +105,7 @@ function StructureView({ structure }) {
 
   return (
     <>
-      <main style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, minHeight: 0 }}>
+      <main className="edv-main" style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, minHeight: 0 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {hasValueButtons && (
             <>
@@ -144,7 +134,7 @@ function StructureView({ structure }) {
               {name}
             </Btn>
           ))}
-          <span style={{ marginLeft: 'auto', fontSize: 13 }}>Iniciar:</span>
+          <span className="edv-iniciar" style={{ marginLeft: 'auto', fontSize: 13 }}>Iniciar:</span>
           <Btn onClick={() => restart(false)} style={startEmpty ? undefined : { outline: '2px solid #2563eb' }}>
             com valores
           </Btn>
@@ -154,17 +144,11 @@ function StructureView({ structure }) {
           <Btn onClick={() => stepper.reset(startEmpty)}>Reiniciar</Btn>
         </div>
 
-        <div style={{ ...cardStyle, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="edv-canvas" style={{ ...cardStyle, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {!isArray && <LocalsStrip fn={snapshot.fn} vars={snapshot.vars} previousVars={previousSnapshot?.vars ?? null} />}
           <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
             <div style={{ position: 'absolute', inset: 0 }}>
-              {isArray ? (
-                <ArrayCanvas snapshot={snapshot} />
-              ) : (
-                <ReactFlowProvider>
-                  <Canvas snapshot={snapshot} />
-                </ReactFlowProvider>
-              )}
+              <SnapshotCanvas snapshot={snapshot} />
             </div>
           </div>
         </div>
@@ -190,7 +174,7 @@ function StructureView({ structure }) {
           {!stepping && structure.limitation && <div style={{ marginTop: 6, fontSize: 12, color: '#6b7280' }}>{structure.limitation}</div>}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="edv-stepper" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Btn disabled={!stepping || index === 0} onClick={prev}>
             ◀ Voltar
           </Btn>
@@ -212,7 +196,7 @@ function StructureView({ structure }) {
         </div>
       </main>
 
-      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0 }}>
+      <aside className="edv-aside" style={{ display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0 }}>
         <CodePanel listing={listing} fn={snapshot.fn} line={snapshot.line} />
         {isArray ? (
           <ArrayVariablesPanel snapshot={snapshot} previous={previousSnapshot} cardStyle={cardStyleP} titleStyle={titleStyle} captionStyle={captionStyle} />
@@ -236,10 +220,12 @@ function StructureView({ structure }) {
 
 export function LinkedListVisualizer() {
   const [structureId, setStructureId] = useState(STRUCTURES[0].id);
+  const [mode, setMode] = useState('explorar'); // 'explorar' (passo a passo) ou 'desafio' (jogos)
   const structure = getStructure(structureId);
 
   return (
     <div
+      className="edv-root"
       style={{
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1fr) 400px',
@@ -259,9 +245,25 @@ export function LinkedListVisualizer() {
       <style>{ANIMATIONS}</style>
 
       {/* seletor de estrutura: cada uma traz o seu código C e as suas funções */}
-      <nav style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }} aria-label="Estruturas de dados">
+      <nav className="edv-nav" style={{ gridColumn: '1 / -1', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }} aria-label="Estruturas de dados">
         <strong style={{ fontSize: 14, marginRight: 8 }}>EDvisu</strong>
-        {GROUPS.map((g) => (
+        <span style={{ display: 'inline-flex', gap: 4, marginRight: 10 }} role="group" aria-label="Modo">
+          {[['explorar', 'Explorar'], ['desafio', 'Desafio']].map(([id, text]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={mode === id}
+              onClick={() => setMode(id)}
+              style={{
+                ...buttonStyle,
+                ...(mode === id ? { background: '#111827', color: '#fff', border: '1px solid #111827', fontWeight: 600 } : {}),
+              }}
+            >
+              {text}
+            </button>
+          ))}
+        </span>
+        {mode === 'explorar' && GROUPS.map((g) => (
           <span key={g.id} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginRight: 10 }}>
             <span style={{ fontSize: 11, color: '#6b7280', textTransform: 'uppercase', letterSpacing: 0.4 }}>{g.label}</span>
             {STRUCTURES.filter((s) => s.group === g.id).map((s) => (
@@ -282,7 +284,13 @@ export function LinkedListVisualizer() {
         ))}
       </nav>
 
-      <StructureView key={structure.id} structure={structure} />
+      {mode === 'explorar' ? (
+        <StructureView key={structure.id} structure={structure} />
+      ) : (
+        <div className="edv-challenge" style={{ gridColumn: '1 / -1', overflowY: 'auto', minHeight: 0, paddingBottom: 16 }}>
+          <ChallengeMode />
+        </div>
+      )}
     </div>
   );
 }

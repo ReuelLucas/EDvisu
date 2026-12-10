@@ -63,6 +63,24 @@ Na tela:
 
 > Os endereços mostrados (`0x6040`, etc.) são **ilustrativos**, gerados a partir do id do nó.
 
+## Modo Desafio (gamificação)
+
+O botão **Desafio** no topo troca o passo a passo por jogos. Não há login nem servidor: a pontuação fica só no navegador (`localStorage`). Cada rodada tem 5 perguntas, e a resposta certa **sai sempre do próprio motor do EDvisu** (os snapshots e as listagens C), nunca de um gabarito escrito à mão.
+
+| Modalidade | O que o aluno faz | De onde vem a pergunta |
+|---|---|---|
+| Preveja o próximo passo | Escolhe o valor/ponteiro que a próxima linha vai produzir | Compara dois snapshots consecutivos de uma operação real |
+| Em que posição cai? | Clica na posição do vetor onde a chave vai parar (hashes) | Insere no modelo da hash e vê qual posição mudou |
+| Complete a linha | Escolhe a linha que falta entre a, b, c e d | Linha verdadeira da listagem + alternativas geradas por mutação |
+| Ordene as linhas | Toca nas linhas embaralhadas na ordem certa | Corpo de uma função da listagem |
+| Ache o bug | Toca na linha que foi alterada | Mutação de uma linha da listagem |
+| Qual operação foi? | Vê o antes e o depois e escolhe a operação | Aplica operações reais e compara o conteúdo |
+| Chegue ao estado final | Monta um estado alvo usando no máximo N operações | Sorteia N operações reais; a solução existe por construção |
+
+![Modo Desafio: preveja o próximo passo](docs/screenshot-desafio.png)
+
+As alternativas erradas nascem de **mutações** da linha certa (`prox`↔`ant`, `inicio`↔`final`, `==`↔`!=`, `<`↔`<=`, `++`↔`--`, `return 0`↔`return 1`, `&&`↔`||`, lados de uma atribuição trocados), então toda função das listagens rende perguntas sem escrever nada à mão. O **Desafio do dia** usa a data como semente: todos os alunos recebem as mesmas 5 perguntas no mesmo dia, sem servidor. Ao fim da rodada há um texto curto para copiar (`EDvisu · Preveja o próximo passo · 4/5`).
+
 ## Como rodar
 
 Requisito: **Docker**, ou Node.js 20.19+ / 22.12+ instalado na máquina.
@@ -139,13 +157,22 @@ src/
 ├── LinkedListNode.jsx        Nós desenhados: descritor, Elem e NULL
 ├── Panels.jsx                Código, variáveis, memória, structs e a faixa de ponteiros auxiliares
 ├── useStepper.js             Lista de passos + índice atual (avançar, voltar, reproduzir)
-├── LinkedListVisualizer.jsx  Tela principal (abas + estrutura selecionada)
+├── LinkedListVisualizer.jsx  Tela principal (abas + estrutura selecionada; alterna Explorar/Desafio)
+├── SnapshotCanvas.jsx        Desenha um snapshot (React Flow ou SVG); usado pelas duas telas
+├── ChallengeMode.jsx         Modo Desafio: menu, perguntas, resultado
+├── challenges/               Motor dos desafios (sem UI): geração, correção, semente e armazenamento local
+│   ├── catalog.js            Estado inicial, aplicar operação e conteúdo comparável de cada estrutura
+│   ├── codeChallenges.js     Ordenar linhas, completar lacuna, ache o bug (mutações do código C)
+│   ├── stateChallenges.js    Preveja o passo, posição na hash, qual operação, estado final
+│   ├── index.js              Tipos de desafio e montagem da rodada
+│   ├── rng.js, storage.js    Sorteio com semente (desafio do dia) e progresso no localStorage
 └── App.tsx                   Renderiza o visualizador
 tools/gen-listings.mjs        Gera structures/listings/*.js (repositório do professor + tools/autoral)
 tools/autoral/*.c             C das funções AUTORAIS (compiláveis; fonte das listagens marcadas "autoral")
 test/steps.test.mjs           Testa os geradores das estruturas encadeadas
 test/array.test.mjs           Testa vetores e todas as hashes
 test/c-oracle.test.mjs        Compila o C autoral das hashes de sondagem com gcc e compara com o EDvisu
+test/challenges.test.mjs      Gera milhares de perguntas e confere as invariantes (resposta única, alternativas distintas, solução existe)
 ```
 
 Formato de um snapshot (documentado no topo de `memoryModel.js`):
@@ -193,6 +220,7 @@ Se o texto do arquivo C mudar e não bater com o esperado, o script falha em vez
 npx esbuild test/steps.test.mjs --bundle --platform=node --format=esm --outfile=/tmp/steps.mjs && node /tmp/steps.mjs
 npx esbuild test/array.test.mjs --bundle --platform=node --format=esm --outfile=/tmp/array.mjs && node /tmp/array.mjs
 npx esbuild test/c-oracle.test.mjs --bundle --platform=node --format=esm --outfile=/tmp/oracle.mjs && node /tmp/oracle.mjs   # precisa de gcc
+npx esbuild test/challenges.test.mjs --bundle --platform=node --format=esm --outfile=/tmp/challenges.mjs && node /tmp/challenges.mjs
 ```
 
 O teste `c-oracle` exige `gcc` (não roda dentro do container Alpine sem `apk add build-base`); ele executa o C real e confere que o EDvisu chega ao mesmo resultado em milhares de operações. Os demais verificam, para as estruturas, que toda linha citada pelos passos existe no código C, que o `free()` dura um passo, que as variáveis locais terminam no `return`, que `busca_valor` acha a posição certa, que `destruir` libera todos os nós e que centenas de sequências aleatórias de operações dão o mesmo resultado de um modelo de referência (e, na hash, que nenhum int fica vazando).
@@ -209,7 +237,7 @@ O teste `c-oracle` exige `gcc` (não roda dentro do container Alpine sem `apk ad
 
 - Passo a passo das funções restantes (`acessar_*`, remoções da lista circular quando o professor implementar).
 - Decisão em aberto sobre como extrair o estado de um código C real: backend com GDB, WebAssembly (Emscripten) ou interpretador próprio de um subconjunto de C.
-- Modo "preveja o resultado antes de executar" como gamificação.
+- Gamificação: ranking entre alunos exigiria servidor (hoje só há o resultado copiável); novas modalidades (vazamento de memória, "digite a linha") podem reaproveitar o mesmo motor.
 
 ## Contribuindo
 

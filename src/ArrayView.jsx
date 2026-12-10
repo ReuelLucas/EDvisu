@@ -445,7 +445,7 @@ export function ArrayCanvas({ snapshot }) {
   const t = snapshot.mem.type;
   const svg = t === 'hashOpen' || t === 'hashChar' || t === 'hashChain';
   return (
-    <div style={{ position: 'absolute', inset: 0, overflow: 'auto', display: 'flex', alignItems: svg ? 'stretch' : 'center', justifyContent: 'center', padding: svg ? 8 : 16 }}>
+    <div className="edv-scroll" style={{ position: 'absolute', inset: 0, overflow: 'auto', display: 'flex', alignItems: svg ? 'stretch' : 'center', justifyContent: 'center', padding: svg ? 8 : 16 }}>
       {svg && <HashView snapshot={snapshot} />}
       {!svg && <VectorStruct snapshot={snapshot} />}
     </div>
